@@ -33,42 +33,96 @@ pub struct HealthCheckResponse {
 }
 
 /**
-Menyimpan state bersama layanan tracking API secara thread-safe untuk seluruh handler Axum.
+Kontrak repositori pelacakan paket yang sempit dan aman lintas thread (ISP & DIP)
+agar handler Axum bergantung pada abstraksi, bukan struktur penyimpanan konkret.
 */
-#[derive(Debug, Clone)]
-pub struct TrackingApiState {
-    pub parcel_registry: Arc<HashMap<String, ParcelTrackingResponse>>,
+pub trait ParcelTrackingRepository: Send + Sync {
+    /**
+    Mencari data pelacakan paket berdasarkan kode resi CXB Parcels.
+    */
+    fn find_by_tracking_code(&self, tracking_code: &str) -> Option<ParcelTrackingResponse>;
+
+    /**
+    Menghitung jumlah total paket yang saat ini terdaftar di repositori.
+    */
+    fn count_registered_parcels(&self) -> usize;
 }
 
 /**
-Membangun state awal dengan katalog contoh paket CXB Parcels.
+Implementasi repositori pelacakan paket berbasis memori menggunakan `HashMap`
+untuk kebutuhan demo layanan dan pengujian cepat tanpa database eksternal.
+*/
+#[derive(Debug, Clone)]
+pub struct InMemoryParcelRepository {
+    parcel_records: HashMap<String, ParcelTrackingResponse>,
+}
+
+impl InMemoryParcelRepository {
+    /**
+    Membuat repositori memori yang telah diisi katalog contoh paket CXB Parcels.
+    */
+    pub fn with_default_catalog() -> Self {
+        let mut parcel_records = HashMap::new();
+
+        parcel_records.insert(
+            "CXB-2025-001".to_string(),
+            ParcelTrackingResponse {
+                tracking_code: "CXB-2025-001".to_string(),
+                destination_city: "Bandung".to_string(),
+                current_status: "Sedang dikirim kurir".to_string(),
+                weight_grams: 1_450,
+            },
+        );
+
+        parcel_records.insert(
+            "CXB-2025-002".to_string(),
+            ParcelTrackingResponse {
+                tracking_code: "CXB-2025-002".to_string(),
+                destination_city: "Yogyakarta".to_string(),
+                current_status: "Tiba di gudang tujuan".to_string(),
+                weight_grams: 3_200,
+            },
+        );
+
+        Self { parcel_records }
+    }
+}
+
+impl ParcelTrackingRepository for InMemoryParcelRepository {
+    fn find_by_tracking_code(&self, tracking_code: &str) -> Option<ParcelTrackingResponse> {
+        self.parcel_records.get(tracking_code).cloned()
+    }
+
+    fn count_registered_parcels(&self) -> usize {
+        self.parcel_records.len()
+    }
+}
+
+/**
+Menyimpan state bersama layanan tracking API secara thread-safe untuk seluruh handler Axum
+dengan menyuntikkan abstraksi `ParcelTrackingRepository` (Dependency Inversion Principle).
+*/
+#[derive(Clone)]
+pub struct TrackingApiState {
+    pub parcel_repository: Arc<dyn ParcelTrackingRepository>,
+}
+
+impl TrackingApiState {
+    /**
+    Membuat `TrackingApiState` baru dengan menyuntikkan implementasi repositori paket apapun.
+    */
+    pub fn new(parcel_repository: Arc<dyn ParcelTrackingRepository>) -> Self {
+        Self { parcel_repository }
+    }
+}
+
+/**
+Membangun state awal layanan dengan menyuntikkan `InMemoryParcelRepository` berkatalog contoh.
 */
 pub fn build_default_tracking_state() -> TrackingApiState {
-    let mut parcel_registry = HashMap::new();
+    let default_repository = Arc::new(InMemoryParcelRepository::with_default_catalog());
 
-    parcel_registry.insert(
-        "CXB-2025-001".to_string(),
-        ParcelTrackingResponse {
-            tracking_code: "CXB-2025-001".to_string(),
-            destination_city: "Bandung".to_string(),
-            current_status: "Sedang dikirim kurir".to_string(),
-            weight_grams: 1_450,
-        },
-    );
-
-    parcel_registry.insert(
-        "CXB-2025-002".to_string(),
-        ParcelTrackingResponse {
-            tracking_code: "CXB-2025-002".to_string(),
-            destination_city: "Yogyakarta".to_string(),
-            current_status: "Tiba di gudang tujuan".to_string(),
-            weight_grams: 3_200,
-        },
-    );
-
-    TrackingApiState {
-        parcel_registry: Arc::new(parcel_registry),
-    }
+    TrackingApiState::new(default_repository)
 }
 
 /**
@@ -80,7 +134,7 @@ async fn health_check_handler(
     Json(HealthCheckResponse {
         service_name: "cxb-parcels-tracking-api".to_string(),
         status: "ok".to_string(),
-        registered_parcels: api_state.parcel_registry.len(),
+        registered_parcels: api_state.parcel_repository.count_registered_parcels(),
     })
 }
 
@@ -92,8 +146,11 @@ async fn get_parcel_status_handler(
     State(api_state): State<TrackingApiState>,
     Path(tracking_code): Path<String>,
 ) -> Result<Json<ParcelTrackingResponse>, StatusCode> {
-    match api_state.parcel_registry.get(&tracking_code) {
-        Some(parcel_record) => Ok(Json(parcel_record.clone())),
+    match api_state
+        .parcel_repository
+        .find_by_tracking_code(&tracking_code)
+    {
+        Some(parcel_record) => Ok(Json(parcel_record)),
         None => Err(StatusCode::NOT_FOUND),
     }
 }
@@ -304,5 +361,84 @@ mod tests {
 
         assert!(fast_outcome.is_ok());
         assert!(slow_outcome.is_err());
+    }
+
+    /**
+    Implementasi repositori stub untuk membuktikan handler Axum dapat bekerja dengan
+    implementasi `ParcelTrackingRepository` alternatif (DIP & LSP) tanpa mengubah router.
+    */
+    struct StubParcelRepository {
+        stub_parcel: ParcelTrackingResponse,
+    }
+
+    impl ParcelTrackingRepository for StubParcelRepository {
+        fn find_by_tracking_code(&self, tracking_code: &str) -> Option<ParcelTrackingResponse> {
+            if tracking_code == self.stub_parcel.tracking_code {
+                return Some(self.stub_parcel.clone());
+            }
+
+            None
+        }
+
+        fn count_registered_parcels(&self) -> usize {
+            1
+        }
+    }
+
+    #[tokio::test]
+    async fn test_axum_router_supports_custom_stub_repository_via_dependency_inversion() {
+        let stub_repository = Arc::new(StubParcelRepository {
+            stub_parcel: ParcelTrackingResponse {
+                tracking_code: "CXB-STUB-999".to_string(),
+                destination_city: "Surabaya".to_string(),
+                current_status: "Menunggu penjemputan".to_string(),
+                weight_grams: 850,
+            },
+        });
+        let api_state = TrackingApiState::new(stub_repository);
+        let (server_address, shutdown_sender, server_handle) =
+            spawn_ephemeral_tracking_server(api_state).await;
+
+        let health_raw =
+            send_http_get_with_timeout(server_address, "/health", Duration::from_secs(2))
+                .await
+                .expect("endpoint /health dengan stub repository harus merespons");
+        assert!(health_raw.starts_with("HTTP/1.1 200 OK"));
+
+        let parsed_health: HealthCheckResponse =
+            serde_json::from_str(extract_http_body(&health_raw))
+                .expect("body /health harus berupa JSON valid");
+        assert_eq!(parsed_health.status, "ok");
+        assert_eq!(parsed_health.registered_parcels, 1);
+
+        let parcel_raw = send_http_get_with_timeout(
+            server_address,
+            "/parcels/CXB-STUB-999",
+            Duration::from_secs(2),
+        )
+        .await
+        .expect("endpoint parcel stub harus merespons");
+        assert!(parcel_raw.starts_with("HTTP/1.1 200 OK"));
+
+        let parsed_parcel: ParcelTrackingResponse =
+            serde_json::from_str(extract_http_body(&parcel_raw))
+                .expect("body parcel stub harus berupa JSON valid");
+        assert_eq!(parsed_parcel.tracking_code, "CXB-STUB-999");
+        assert_eq!(parsed_parcel.destination_city, "Surabaya");
+        assert_eq!(parsed_parcel.weight_grams, 850);
+
+        let missing_raw = send_http_get_with_timeout(
+            server_address,
+            "/parcels/CXB-2025-001",
+            Duration::from_secs(2),
+        )
+        .await
+        .expect("kode resi di luar stub harus mengembalikan 404");
+        assert!(missing_raw.starts_with("HTTP/1.1 404 Not Found"));
+
+        let _ = shutdown_sender.send(());
+        server_handle
+            .await
+            .expect("graceful shutdown dengan stub repository harus selesai tanpa error");
     }
 }

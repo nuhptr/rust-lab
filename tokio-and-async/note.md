@@ -102,6 +102,24 @@ let router = Router::new()
 2. **Kompatibel penuh dengan ekosistem Tower**: Mudah menambahkan middleware timeout, rate limiting, CORS, dan tracing.
 3. **Zero macro magic**: Routing dan handler adalah fungsi Rust biasa yang mudah diuji secara terisolasi.
 
+### Dependency Inversion pada Handler Axum (`Arc<dyn ParcelTrackingRepository>`)
+
+Alih-alih menanamkan struktur penyimpanan konkret seperti `Arc<HashMap<...>>` langsung ke dalam `TrackingApiState`, simpan abstraksi trait yang sempit dan aman lintas thread:
+
+```rust
+pub trait ParcelTrackingRepository: Send + Sync {
+    fn find_by_tracking_code(&self, tracking_code: &str) -> Option<ParcelTrackingResponse>;
+    fn count_registered_parcels(&self) -> usize;
+}
+
+#[derive(Clone)]
+pub struct TrackingApiState {
+    pub parcel_repository: Arc<dyn ParcelTrackingRepository>,
+}
+```
+
+Dengan pola ini (**DIP & OCP**), handler Axum tidak perlu diubah saat sumber data berganti dari `InMemoryParcelRepository` ke PostgreSQL, Redis, atau `StubParcelRepository` di dalam unit test.
+
 ---
 
 ## 5. Tracing, Timeout, dan Graceful Shutdown (Lecture 59)

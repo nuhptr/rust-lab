@@ -1,5 +1,6 @@
 use library_workspaces::{
-    ParcelOrder, RegionHub, RouteTier, dispatch_batch_orders, plan_shipment_route,
+    ExpressRoutePolicy, ParcelOrder, RegionHub, SameDayRoutePolicy, StandardRoutePolicy,
+    dispatch_batch_orders, plan_shipment_route,
 };
 
 /**
@@ -33,7 +34,8 @@ fn run_privacy_and_validation_demo() {
 
 /**
  * Menjalankan demonstrasi Kuliah 35 tentang pemisahan Library Crate (`lib.rs`)
- * dan Binary Crate (`main.rs`) dengan mengonsumsi API publik hasil `pub use`.
+ * dan Binary Crate (`main.rs`) dengan menyuntikkan berbagai `RoutePolicy` (OCP & DIP)
+ * melalui API publik hasil `pub use`.
  */
 fn run_library_facade_demo() {
     let orders = vec![
@@ -43,16 +45,25 @@ fn run_library_facade_demo() {
             .expect("Pesanan demo kedua harus valid"),
     ];
 
-    let express_sample = plan_shipment_route(&orders[0], RouteTier::Express);
+    let express_sample = plan_shipment_route(&orders[0], &ExpressRoutePolicy);
     println!(
-        "  Rute tunggal: {} | {} | ~{} jam | Rp{}",
+        "  Rute tunggal (Express): {} | {} | ~{} jam | Rp{}",
         express_sample.tracking_code,
         express_sample.route_summary,
         express_sample.estimated_hours,
         express_sample.total_cost_rupiah
     );
 
-    let batch_plans = dispatch_batch_orders(&orders, RouteTier::Standard);
+    let same_day_sample = plan_shipment_route(&orders[0], &SameDayRoutePolicy);
+    println!(
+        "  Rute tunggal (Same-Day): {} | {} | ~{} jam | Rp{}",
+        same_day_sample.tracking_code,
+        same_day_sample.route_summary,
+        same_day_sample.estimated_hours,
+        same_day_sample.total_cost_rupiah
+    );
+
+    let batch_plans = dispatch_batch_orders(&orders, &StandardRoutePolicy);
 
     for dispatch_plan in batch_plans {
         println!(
@@ -74,6 +85,7 @@ fn run_workspace_architecture_summary() {
         "Satu direktori target/ bersama mempercepat kompilasi antar-modul",
         "Metadata bersama ([workspace.package]) menghindari duplikasi di Cargo.toml",
         "API internal (pub(crate)/pub(super)) tetap tersembunyi di balik facade pub use",
+        "Trait RoutePolicy menjaga fungsi inti terbuka untuk ekstensi tanpa modifikasi (OCP & DIP)",
     ];
 
     for (index, benefit) in workspace_benefits.iter().enumerate() {

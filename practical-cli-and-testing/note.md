@@ -24,6 +24,16 @@ pub struct ParcelRecord {
 - Gunakan `std::env::temp_dir()` disertai PID proses (`std::process::id()`) saat membuat file sementara di pengujian agar tes paralel tidak saling menimpa.
 - Selalu bersihkan file sementara setelah selesai dipakai.
 
+### Abstraksi `ManifestStore` untuk Penyimpanan yang Mudah Diuji (DIP & OCP)
+Alih-alih memanggil `std::fs` secara langsung di dalam alur kerja bisnis, definisikan trait sempit `ManifestStore` (`save_manifest` dan `load_manifest`) sehingga layanan tingkat tinggi seperti `sync_and_verify_manifest(manifest_store: &dyn ManifestStore, ...)` hanya bergantung pada abstraksi:
+
+| Adaptor Konkret | Peran | Manfaat |
+| :--- | :--- | :--- |
+| `FileManifestStore` | Menyimpan dan memuat manifest JSON di disk via `std::fs` | Digunakan pada eksekusi nyata dan uji integrasi file sementara |
+| `InMemoryManifestStore` | Menyimpan payload JSON di memori via `RefCell<Option<String>>` | Menguji alur kerja manifest secara cepat, terisolasi, dan tanpa menyentuh disk |
+
+Dengan pola **Dependency Inversion Principle (DIP)** ini, penambahan backend baru (misalnya basis data atau object storage) cukup menambahkan implementasi `ManifestStore` baru tanpa mengubah logika `sync_and_verify_manifest` (**Open/Closed Principle**).
+
 ---
 
 ## 2. Membangun CLI Tool yang Mudah Diuji (Kuliah 45)

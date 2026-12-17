@@ -23,7 +23,10 @@ mod domain;
 mod routing;
 
 pub use domain::{DispatchPlan, ParcelOrder, RegionHub};
-pub use routing::{RouteTier, plan_shipment_route};
+pub use routing::{
+    ExpressRoutePolicy, RoutePolicy, RouteTier, SameDayRoutePolicy, StandardRoutePolicy,
+    plan_shipment_route,
+};
 ```
 
 Keuntungannya: kita bebas merestrukturisasi file internal `domain.rs` atau `routing.rs` tanpa mematahkan kode pemanggil eksternal.
@@ -41,6 +44,9 @@ Satu paket Cargo (`Cargo.toml`) dapat memiliki **paling banyak satu *library cra
 | **Aturan penting** | Pemilik deklarasi `mod domain; mod routing;` | **Jangan** mendeklarasikan ulang `mod domain;` di `main.rs`; impor langsung dari library crate |
 
 > **Pola Thin Binary + Fat Library**: Tempatkan seluruh logika bisnis di `src/lib.rs` agar dapat diuji melalui *integration tests* (`tests/`) maupun dipakai ulang oleh crate lain di workspace.
+
+### Ekstensibilitas Library dengan Trait `RoutePolicy` (OCP & DIP)
+Agar API publik library tetap stabil saat kebutuhan bisnis bertambah, fungsi inti seperti `plan_shipment_route` dan `dispatch_batch_orders` bergantung pada abstraksi trait `&dyn RoutePolicy` (**Dependency Inversion Principle / DIP**), bukan pada tipe enum konkret. Dengan pola ini, penambahan layanan baru seperti `SameDayRoutePolicy` atau kebijakan promo khusus dari crate pemanggil dapat dilakukan tanpa memodifikasi kode perencana inti (**Open/Closed Principle / OCP**).
 
 ---
 
