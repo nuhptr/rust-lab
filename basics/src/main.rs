@@ -1,4 +1,5 @@
 mod control_flow;
+mod data_types;
 mod functions_and_input;
 mod memory_safety_and_tooling;
 mod variables_and_numbers;
@@ -19,10 +20,14 @@ fn main() {
     variables_and_numbers::run_demo();
     println!();
 
-    println!("=== Latihan 3: Alur Kontrol if, match, loop, while, dan for (Kuliah 10) ===");
+    println!("=== Latihan 3: Tipe Data Lengkap (Scalar, Tuple, Array, dan Konversi Aman) ===");
+    data_types::run_demo();
+    println!();
+
+    println!("=== Latihan 4: Alur Kontrol if, match, loop, while, dan for (Kuliah 10) ===");
     control_flow::run_demo();
     println!();
 
-    println!("=== Latihan 4: Fungsi, Makro, dan Pembacaan Input Pengguna (Kuliah 11–12) ===");
+    println!("=== Latihan 5: Fungsi, Makro, dan Pembacaan Input Pengguna (Kuliah 11–12) ===");
     functions_and_input::run_demo();
 }

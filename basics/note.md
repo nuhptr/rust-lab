@@ -82,9 +82,32 @@ const MAX_PARCEL_WEIGHT_GRAMS: u32 = 30_000; // Wajib anotasi tipe & nilai konst
 
 ---
 
-## 6. Tipe Numerik & Penanganan Overflow (Kuliah 09)
+## 6. Tipe Data Lengkap: Scalar, Compound, Overflow, dan Konversi Aman (Kuliah 09)
 
-Rust menyediakan tipe integer bertanda (`i8`..`i128`, `isize`), tak bertanda (`u8`..`u128`, `usize`), dan *floating-point* (`f32`, `f64`).
+Rust adalah bahasa *statically typed* yang membagi tipe data bawaan menjadi dua kategori utama: **Scalar** (satu nilai tunggal) dan **Compound** (gabungan beberapa nilai di stack).
+
+### A. Tipe Skalar (*Scalar Types*)
+
+| Kategori | Tipe | Ukuran | Catatan & Contoh Kasus CXB Parcels |
+| --- | --- | --- | --- |
+| Signed Integer | `i8`, `i16`, `i32`, `i64`, `i128`, `isize` | 1–16 byte / arsitektur | Nilai bisa negatif, mis. suhu gudang *cold chain* (`-18_i8`) |
+| Unsigned Integer | `u8`, `u16`, `u32`, `u64`, `u128`, `usize` | 1–16 byte / arsitektur | Nilai non-negatif, mis. berat paket (`u32`), tarif (`u64`), indeks (`usize`) |
+| Floating-Point | `f32`, `f64` (default) | 4 / 8 byte | Kalkulasi dimensi & berat volumetrik; **jangan** dipakai untuk uang |
+| Boolean | `bool` | 1 byte | `true` / `false`, mis. `is_perishable`, `is_fragile` |
+| Character | `char` | **4 byte** | *Unicode Scalar Value* (mendukung emoji `'📦'`, `'⚡'`), berbeda dari 1-byte `char` di C |
+| Unit | `()` | **0 byte** | Nilai kosong yang dikembalikan fungsi tanpa nilai balik |
+
+### B. Tipe Majemuk (*Compound Types*)
+
+- **Tuple `(T, U, V)`**: Mengelompokkan beberapa nilai dengan tipe berbeda dan panjang tetap di stack. Diakses lewat *destructuring* (`let (length, width, height) = dimensions;`) atau indeks titik (`profile.0`).
+- **Fixed-Size Array `[T; N]`**: Koleksi elemen bertipe sama dengan panjang tetap di stack (mis. `let zone_tariffs: [u32; 5] = [...]`). Gunakan `.get(index)` untuk akses aman tanpa risiko *panic* akibat indeks di luar batas.
+
+### C. Konversi Tipe: `as` vs `From` / `TryFrom`
+
+- **`From::from`** (mis. `u64::from(weight_u32)`): Konversi pelebaran yang dijamin 100% aman dan tanpa kehilangan data (*infallible*).
+- **`TryFrom::try_from`** (mis. `u16::try_from(weight_u32)`): Mengembalikan `Result`, menolak nilai yang meluap alih-alih memotong bit secara diam-diam seperti casting `as`.
+
+### D. Penanganan Integer Overflow
 
 Pada mode *debug*, *integer overflow* akan memicu **panic**; pada mode *release*, secara bawaan terjadi *two's complement wrapping*. Untuk sistem finansial dan berat paket di **CXB Parcels**, gunakan metode aritmetika eksplisit:
 
