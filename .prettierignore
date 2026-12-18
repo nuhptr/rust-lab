@@ -4,3 +4,5 @@ Cargo.lock
 *.toml
 .git/
 .DS_Store
+
+*.md
